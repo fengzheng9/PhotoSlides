@@ -1,243 +1,97 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>My photo frame</title>
-<style>
-html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-system,sans-serif}
-#setup{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px;text-align:center}
-input,button,a.btn{font:inherit;padding:14px 20px;border-radius:10px;border:0}
-input{width:min(100%,520px);box-sizing:border-box}
-button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
-#frame{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
-#frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-[hidden]{display:none!important}
-.ov{position:fixed;text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
-#clock{left:24px;bottom:calc(90px + env(safe-area-inset-bottom));font-size:64px;font-weight:200}
-#clock small{display:block;font-size:20px}
-#wx{right:24px;top:calc(20px + env(safe-area-inset-top));font-size:32px;text-align:right;white-space:pre-line}
-#news{left:0;right:0;bottom:0;padding:16px 24px calc(16px + env(safe-area-inset-bottom));background:#000a;font-size:22px}
-label{display:inline-flex;gap:6px;align-items:center}
-label input{width:auto}
-#sec{width:80px}
-#fs{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));z-index:5;opacity:.8}
-#bg{inset:-60px;background:center/cover;filter:blur(35px) brightness(.55) saturate(1.5)}
-#clock,#wx,#news{background:#0006;border:1px solid #fff3;border-radius:24px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px 24px}
-#news{left:20px;right:20px;bottom:calc(16px + env(safe-area-inset-bottom));padding:16px 24px;text-align:center}
-#bar{left:0;top:env(safe-area-inset-top);height:4px;width:100%;transform-origin:left;background:linear-gradient(90deg,#f7b267,#f25f5c,#8ab4f8)}
-#setup{background:linear-gradient(160deg,#1b1f4b,#5b2a5e,#b4524f);background-attachment:fixed}
-#clock,#wx,#news,#date{background:linear-gradient(135deg,#fff4,#ffffff0d 40%,#ffffff08 60%,#fff2);border:1px solid #fff5;border-radius:32px;-webkit-backdrop-filter:blur(10px) saturate(1.9) brightness(.9);backdrop-filter:blur(10px) saturate(1.9) brightness(.9);box-shadow:inset 1px 1px 1px #fffb,inset -1px -1px 1px #fff6,inset 0 0 18px #fff3,0 10px 30px #0006}
-#date{right:20px;bottom:calc(100px + env(safe-area-inset-bottom));padding:12px 22px;font-size:22px}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Photos Picker</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+    button { font-size: 16px; padding: 10px 18px; margin-right: 8px; cursor: pointer; }
+    #status { margin: 16px 0; color: #444; }
+    #gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    #gallery img { width: 100%; border-radius: 8px; object-fit: cover; }
+  </style>
 </head>
 <body>
-<button id="fs">Full screen</button>
-<div id="setup">
-  <h1>My photo frame</h1>
-  <input id="cid" placeholder="Paste your Google OAuth client ID">
-  <div><label><input type="checkbox" id="c" checked> Clock</label>
-  <label><input type="checkbox" id="w" checked> Weather</label>
-  <label><input type="checkbox" id="n" checked> News</label></div>
-  <label><input type="checkbox" id="a" checked> Animations</label>
-  <label><input type="checkbox" id="z" checked> Zoom to fill screen</label>
-  <label>Seconds per photo <input type="number" id="sec" value="10" min="3"></label>
-  <button id="signin">Sign in to Google</button>
-  <a id="pick" class="btn" target="_blank" hidden>Choose photos</a>
-  <button id="start" hidden>Start slideshow</button>
-  <p id="msg" role="status">Tap the photo during the slideshow to skip ahead.</p>
-</div>
-<div id="bg" class="ov" hidden></div>
-<div id="frame" hidden></div>
-<div id="bar" class="ov" hidden></div>
-<div id="clock" class="ov" hidden></div>
-<div id="wx" class="ov" hidden></div>
-<div id="news" class="ov" hidden></div>
-<div id="date" class="ov" hidden></div>
-<script src="https://accounts.google.com/gsi/client" async></script>
-<script>
-const $ = id => document.getElementById(id);
-const API = 'https://photospicker.googleapis.com/v1/';
-let token, photos = [], i = 0, timer, busy = false, fx = 0;
-$('cid').value = '983922704788-ac566d2n9igrimr75e6qqkleql64bhg2.apps.googleusercontent.com';
-$('cid').hidden = true;
-const say = t => $('msg').textContent = t;
-const auth = () => ({ Authorization: 'Bearer ' + token });
+  <h2>Google Photos Picker</h2>
+  <button id="signInBtn">Sign in &amp; Pick Photos</button>
+  <button id="checkBtn" style="display:none;">Load Selected Photos</button>
+  <div id="status">Ready.</div>
+  <div id="gallery"></div>
 
-async function api(path, opts = {}) {
-  const r = await fetch(API + path, { ...opts, headers: { ...auth(), 'Content-Type': 'application/json' } });
-  if (!r.ok) throw new Error('Google returned error ' + r.status);
-  return r.json();
-}
+  <script>
+    const CLIENT_ID = "983922704788-ac566d2n9igrimr75e6qqkleql64bhg2.apps.googleusercontent.com";
+    const SCOPE = "https://www.googleapis.com/auth/photospicker.mediaitems.readonly";
 
-$('signin').onclick = () => {
-  const id = $('cid').value.trim();
-  if (!id) return say('Paste your client ID first.');
-  if (!window.google) return say('Google sign-in has not loaded. Check your connection and try again.');
-  try { localStorage.setItem('cid', id); } catch {}
-  google.accounts.oauth2.initTokenClient({
-    client_id: id,
-    scope: 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',
-    callback: async res => {
-      if (!res.access_token) return say('Sign-in did not finish. Try again.');
-      token = res.access_token;
-      try {
-        const s = await api('sessions', { method: 'POST', body: '{}' });
-        $('pick').href = s.pickerUri + '/autoclose';
-        $('pick').hidden = false;
-        say('Tap "Choose photos", pick them, tap Done, then come back here.');
-        wait(s.id);
-      } catch (e) { say(e.message); }
+    let accessToken = null;
+    let sessionId = null;
+
+    const statusEl = document.getElementById("status");
+    const checkBtn = document.getElementById("checkBtn");
+    const galleryEl = document.getElementById("gallery");
+
+    document.getElementById("signInBtn").addEventListener("click", () => {
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPE,
+        callback: async (resp) => {
+          if (resp.error) {
+            statusEl.textContent = "Auth error: " + resp.error;
+            return;
+          }
+          accessToken = resp.access_token;
+          statusEl.textContent = "Signed in. Creating picker session...";
+          await startPickerSession();
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: "consent" });
+    });
+
+    async function startPickerSession() {
+      const res = await fetch("https://photospicker.googleapis.com/v1/sessions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + accessToken,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({})
+      });
+      const session = await res.json();
+      if (!session.id || !session.pickerUri) {
+        statusEl.textContent = "Failed to create session: " + JSON.stringify(session);
+        return;
+      }
+      sessionId = session.id;
+      checkBtn.style.display = "inline-block";
+      statusEl.innerHTML = `Picker opened. After selecting photos, return here and tap <b>Load Selected Photos</b>. <a href="${session.pickerUri}" target="_blank">Re-open picker</a>`;
+      window.open(session.pickerUri, "_blank");
     }
-  }).requestAccessToken();
-};
 
-async function wait(sid) {
-  try {
-    const s = await api('sessions/' + sid);
-    if (!s.mediaItemsSet) return setTimeout(() => wait(sid), 4000);
-    let page = '';
-    photos = [];
-    do {
-      const d = await api(`mediaItems?sessionId=${sid}&pageSize=100&pageToken=${page}`);
-      photos.push(...(d.mediaItems || []).filter(m => m.type === 'PHOTO'));
-      page = d.nextPageToken || '';
-    } while (page);
-    if (!photos.length) return say('No photos were chosen (videos are skipped). Reload to try again.');
-    $('pick').hidden = true;
-    $('signin').hidden = true;
-    $('start').hidden = false;
-    say('Your photos are ready.');
-  } catch (e) { say(e.message); }
-}
-
-const effects = [
-  { opacity: 0 },
-  { opacity: 0, transform: 'translateX(100%)' },
-  { opacity: 0, transform: 'scale(0.4)' },
-  { opacity: 0, transform: 'translateY(100%)' },
-  { opacity: 0, transform: 'scale(1.4)', filter: 'blur(20px)' },
-  { opacity: 0, transform: 'rotate(-12deg) scale(0.7)' },
-  { opacity: 0, transform: 'perspective(1200px) rotateY(90deg)' },
-  { clipPath: 'circle(0% at 50% 50%)' },
-  { clipPath: 'inset(0 50% 0 50%)' },
-  { clipPath: 'polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%)' }
-];
-
-function animate(img, ms) {
-  const n = fx++;
-  const from = effects[n % effects.length];
-  const to = { opacity: 1, transform: 'none', filter: 'none' };
-  if (from.clipPath) to.clipPath = from.clipPath.startsWith('circle') ? 'circle(100% at 50% 50%)'
-    : from.clipPath.startsWith('inset') ? 'inset(0 0% 0 0%)' : 'polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%)';
-  img.animate([from, to],
-    { duration: 1400, easing: 'ease-in-out' });
-  if (!$('z').checked) img.animate([{ translate: '0 0' }, { translate: ['0 0', '2% 1%', '-2% -1%'][n % 3] }],
-    { duration: ms + 1400, fill: 'forwards' });
-}
-
-function zoom(img, ms) {
-  const w = $('frame').clientWidth, h = $('frame').clientHeight;
-  const fit = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-  const fill = Math.max(w / img.naturalWidth, h / img.naturalHeight) / fit;
-  if ($('z').checked) {
-    img.animate([{ scale: '1' }, { scale: String(fill), offset: 0.6 }, { scale: String(fill) }],
-      { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
-  }
-}
-
-async function show() {
-  if (busy) return;
-  busy = true;
-  clearTimeout(timer);
-  try {
-    const r = await fetch(photos[i].mediaFile.baseUrl + '=w2048-h2048', { headers: auth() });
-    if (!r.ok) throw new Error('Photo link expired or blocked (' + r.status + '). Reload and sign in again.');
-    const img = new Image();
-    img.alt = 'Selected photo';
-    img.src = URL.createObjectURL(await r.blob());
-    await img.decode();
-    const old = [...$('frame').children];
-    $('frame').append(img);
-    const ms = Math.max(3, +$('sec').value || 10) * 1000;
-    if ($('a').checked) animate(img, ms);
-    zoom(img, ms);
-    const taken = new Date(photos[i].createTime);
-    $('date').hidden = isNaN(taken);
-    if (!isNaN(taken)) $('date').textContent = '📷 ' + taken.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
-    $('bg').style.backgroundImage = `url("${img.src}")`;
-    if ($('a').checked) $('bg').animate([{ opacity: 0.2 }, { opacity: 1 }], 1400);
-    $('bar').animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
-    setTimeout(() => old.forEach(o => { URL.revokeObjectURL(o.src); o.remove(); }), $('a').checked ? 1400 : 0);
-    i = (i + 1) % photos.length;
-    timer = setTimeout(show, ms);
-  } catch (e) {
-    $('frame').hidden = true;
-    document.querySelectorAll('.ov').forEach(e => e.hidden = true);
-    $('setup').hidden = false;
-    $('start').hidden = true;
-    $('signin').hidden = false;
-    say(e.message);
-  }
-  busy = false;
-}
-$('frame').onclick = show;
-function fullScreen() {
-  const el = document.documentElement;
-  const full = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!full) return say('This browser does not allow full screen.');
-  Promise.resolve(full.call(el)).catch(() => say('Full screen was blocked.'));
-}
-$('fs').onclick = fullScreen;
-const isFull = () => $('fs').hidden = !!(document.fullscreenElement || document.webkitFullscreenElement);
-document.addEventListener('fullscreenchange', isFull);
-document.addEventListener('webkitfullscreenchange', isFull);
-$('start').onclick = () => {
-  fullScreen();
-  $('setup').hidden = true;
-  $('frame').hidden = false;
-  $('bg').hidden = $('bar').hidden = false;
-  show();
-  extras();
-};
-
-let headlines = [], h = 0;
-function tick() {
-  const d = new Date();
-  $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const day = document.createElement('small');
-  day.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-  $('clock').append(day);
-}
-function weather() {
-  navigator.geolocation.getCurrentPosition(async p => {
-    try {
-      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`);
-      const d = await r.json(), c = d.current.weather_code;
-      const sky = c === 0 ? 'Clear' : c <= 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
-      $('wx').textContent = `${c === 0 ? '☀️' : c <= 3 ? '⛅' : c <= 48 ? '🌫️' : c <= 67 || (c >= 80 && c <= 82) ? '🌧️' : c <= 86 ? '❄️' : '⛈️'} ${Math.round(d.current.temperature_2m)}° ${sky}\nHigh ${Math.round(d.daily.temperature_2m_max[0])}° Low ${Math.round(d.daily.temperature_2m_min[0])}°`;
-    } catch { $('wx').textContent = 'Weather unavailable'; }
-  }, () => $('wx').textContent = 'Allow location for weather');
-}
-async function news() {
-  try {
-    const r = await fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent('https://feeds.npr.org/1001/rss.xml'));
-    const d = await r.json();
-    headlines = d.items.map(x => new DOMParser().parseFromString(x.title, 'text/html').body.textContent);
-    rotate();
-  } catch { if (!headlines.length) $('news').textContent = 'News unavailable'; }
-}
-function rotate() {
-  if (!headlines.length) return;
-  $('news').textContent = 'NPR: ' + headlines[h++ % headlines.length];
-  $('news').animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], 700);
-}
-function extras() {
-  if ($('c').checked) { $('clock').hidden = false; tick(); setInterval(tick, 1000); }
-  if ($('w').checked) { $('wx').hidden = false; weather(); setInterval(weather, 1800000); }
-  if ($('n').checked) { $('news').hidden = false; news(); setInterval(news, 1800000); setInterval(rotate, 12000); }
-}
-</script>
+    checkBtn.addEventListener("click", async () => {
+      if (!sessionId || !accessToken) return;
+      statusEl.textContent = "Loading selected photos...";
+      const res = await fetch(`https://photospicker.googleapis.com/v1/mediaItems?sessionId=${encodeURIComponent(sessionId)}`, {
+        headers: { "Authorization": "Bearer " + accessToken }
+      });
+      const data = await res.json();
+      galleryEl.innerHTML = "";
+      if (!data.mediaItems || data.mediaItems.length === 0) {
+        statusEl.textContent = "No photos selected yet (or still processing). Try again in a moment.";
+        return;
+      }
+      statusEl.textContent = `Loaded ${data.mediaItems.length} photo(s).`;
+      for (const item of data.mediaItems) {
+        const imgUrl = `${item.mediaFile.baseUrl}=w600-h600`;
+        const imgRes = await fetch(imgUrl, {
+          headers: { "Authorization": "Bearer " + accessToken }
+        });
+        const blob = await imgRes.blob();
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(blob);
+        galleryEl.appendChild(img);
+      }
+    });
+  </script>
 </body>
 </html>

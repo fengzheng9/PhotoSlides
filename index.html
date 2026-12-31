@@ -11,7 +11,8 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-syste
 input,button,a.btn{font:inherit;padding:14px 20px;border-radius:10px;border:0}
 input{width:min(100%,520px);box-sizing:border-box}
 button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
-#frame{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#frame{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;background:#000}
+#frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 [hidden]{display:none!important}
 .ov{position:fixed;text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
 #clock{left:24px;bottom:calc(90px + env(safe-area-inset-bottom));font-size:64px;font-weight:200}
@@ -30,12 +31,15 @@ label input{width:auto}
   <div><label><input type="checkbox" id="c" checked> Clock</label>
   <label><input type="checkbox" id="w" checked> Weather</label>
   <label><input type="checkbox" id="n" checked> News</label></div>
+  <label><input type="checkbox" id="a" checked> Animations</label>
+  <label><input type="checkbox" id="z" checked> Zoom to fill screen</label>
   <label>Seconds per photo <input type="number" id="sec" value="10" min="3"></label>
   <button id="signin">Sign in to Google</button>
   <a id="pick" class="btn" target="_blank" hidden>Choose photos</a>
+  <button id="start" hidden>Start slideshow</button>
   <p id="msg" role="status">Tap the photo during the slideshow to skip ahead.</p>
 </div>
-<img id="frame" alt="Selected photo" hidden>
+<div id="frame" hidden></div>
 <div id="clock" class="ov" hidden></div>
 <div id="wx" class="ov" hidden></div>
 <div id="news" class="ov" hidden></div>
@@ -43,8 +47,9 @@ label input{width:auto}
 <script>
 const $ = id => document.getElementById(id);
 const API = 'https://photospicker.googleapis.com/v1/';
-let token, photos = [], i = 0, timer, url;
-try { $('cid').value = localStorage.getItem('cid') || ''; } catch {}
+let token, photos = [], i = 0, timer, busy = false, fx = 0;
+$('cid').value = '983922704788-ac566d2n9igrimr75e6qqkleql64bhg2.apps.googleusercontent.com';
+$('cid').hidden = true;
 const say = t => $('msg').textContent = t;
 const auth = () => ({ Authorization: 'Bearer ' + token });
 
@@ -88,31 +93,80 @@ async function wait(sid) {
       page = d.nextPageToken || '';
     } while (page);
     if (!photos.length) return say('No photos were chosen (videos are skipped). Reload to try again.');
-    $('setup').hidden = true;
-    $('frame').hidden = false;
-    show();
-    extras();
+    $('pick').hidden = true;
+    $('signin').hidden = true;
+    $('start').hidden = false;
+    say('Your photos are ready.');
   } catch (e) { say(e.message); }
 }
 
+const effects = [
+  { opacity: 0 },
+  { opacity: 0, transform: 'translateX(100%)' },
+  { opacity: 0, transform: 'scale(0.4)' },
+  { opacity: 0, transform: 'translateY(100%)' },
+  { opacity: 0, transform: 'scale(1.4)', filter: 'blur(20px)' },
+  { opacity: 0, transform: 'rotate(-12deg) scale(0.7)' },
+  { opacity: 0, transform: 'perspective(1200px) rotateY(90deg)' }
+];
+
+function animate(img, ms) {
+  const n = fx++;
+  img.animate([effects[n % effects.length], { opacity: 1, transform: 'none', filter: 'none' }],
+    { duration: 1400, easing: 'ease-in-out' });
+  if (!$('z').checked) img.animate([{ translate: '0 0' }, { translate: ['0 0', '2% 1%', '-2% -1%'][n % 3] }],
+    { duration: ms + 1400, fill: 'forwards' });
+}
+
+function zoom(img, ms) {
+  const w = $('frame').clientWidth, h = $('frame').clientHeight;
+  const fit = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const fill = Math.max(w / img.naturalWidth, h / img.naturalHeight) / fit;
+  if ($('z').checked) {
+    img.animate([{ scale: '1' }, { scale: String(fill), offset: 0.6 }, { scale: String(fill) }],
+      { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
+  }
+}
+
 async function show() {
+  if (busy) return;
+  busy = true;
   clearTimeout(timer);
   try {
     const r = await fetch(photos[i].mediaFile.baseUrl + '=w2048-h2048', { headers: auth() });
     if (!r.ok) throw new Error('Photo link expired or blocked (' + r.status + '). Reload and sign in again.');
-    const blob = await r.blob();
-    URL.revokeObjectURL(url);
-    $('frame').src = url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.alt = 'Selected photo';
+    img.src = URL.createObjectURL(await r.blob());
+    await img.decode();
+    const old = [...$('frame').children];
+    $('frame').append(img);
+    const ms = Math.max(3, +$('sec').value || 10) * 1000;
+    if ($('a').checked) animate(img, ms);
+    zoom(img, ms);
+    setTimeout(() => old.forEach(o => { URL.revokeObjectURL(o.src); o.remove(); }), $('a').checked ? 1400 : 0);
     i = (i + 1) % photos.length;
-    timer = setTimeout(show, Math.max(3, +$('sec').value || 10) * 1000);
+    timer = setTimeout(show, ms);
   } catch (e) {
     $('frame').hidden = true;
     document.querySelectorAll('.ov').forEach(e => e.hidden = true);
     $('setup').hidden = false;
+    $('start').hidden = true;
+    $('signin').hidden = false;
     say(e.message);
   }
+  busy = false;
 }
 $('frame').onclick = show;
+$('start').onclick = () => {
+  const el = document.documentElement;
+  const full = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (full) Promise.resolve(full.call(el)).catch(() => {});
+  $('setup').hidden = true;
+  $('frame').hidden = false;
+  show();
+  extras();
+};
 
 let headlines = [], h = 0;
 function tick() {

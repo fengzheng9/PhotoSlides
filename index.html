@@ -6,35 +6,30 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>My photo frame</title>
 <style>
-html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif}
-#setup{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px;text-align:center;background:linear-gradient(160deg,#1b1f4b,#5b2a5e,#b4524f);background-attachment:fixed}
-input,button,a.btn{font:inherit;padding:14px 20px;border-radius:16px;border:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-system,sans-serif}
+#setup{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px;text-align:center}
+input,button,a.btn{font:inherit;padding:14px 20px;border-radius:10px;border:0}
 input{width:min(100%,520px);box-sizing:border-box}
 button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
 #frame{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
 #frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 [hidden]{display:none!important}
-.ov{position:fixed;pointer-events:none}
-#clock,#wx,#news,#date{
-  background:rgba(15,18,26,.48);
-  border:1px solid rgba(255,255,255,.24);
-  border-radius:32px;
-  -webkit-backdrop-filter:blur(24px) saturate(1.6);
-  backdrop-filter:blur(24px) saturate(1.6);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 14px 36px rgba(0,0,0,.35);
-  text-shadow:none;
-}
-#clock{left:24px;bottom:calc(94px + env(safe-area-inset-bottom));padding:14px 26px;font-size:64px;font-weight:200;letter-spacing:-1.5px;line-height:1.05}
-#clock small{display:block;font-size:20px;font-weight:400;letter-spacing:0;opacity:.9;margin-top:4px}
-#wx{right:24px;top:calc(20px + env(safe-area-inset-top));padding:14px 24px;font-size:32px;font-weight:300;text-align:right;white-space:pre-line;line-height:1.25}
-#news{left:20px;right:20px;bottom:calc(16px + env(safe-area-inset-bottom));padding:16px 24px;font-size:22px;text-align:center}
-#date{right:24px;bottom:calc(94px + env(safe-area-inset-bottom));padding:12px 22px;font-size:22px}
+.ov{position:fixed;text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
+#clock{left:24px;bottom:calc(90px + env(safe-area-inset-bottom));font-size:64px;font-weight:200}
+#clock small{display:block;font-size:20px}
+#wx{right:24px;top:calc(20px + env(safe-area-inset-top));font-size:32px;text-align:right;white-space:pre-line}
+#news{left:0;right:0;bottom:0;padding:16px 24px calc(16px + env(safe-area-inset-bottom));background:#000a;font-size:22px}
 label{display:inline-flex;gap:6px;align-items:center}
 label input{width:auto}
 #sec{width:80px}
 #fs{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));z-index:5;opacity:.8}
 #bg{inset:-60px;background:center/cover;filter:blur(35px) brightness(.55) saturate(1.5)}
+#clock,#wx,#news{background:#0006;border:1px solid #fff3;border-radius:24px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px 24px}
+#news{left:20px;right:20px;bottom:calc(16px + env(safe-area-inset-bottom));padding:16px 24px;text-align:center}
 #bar{left:0;top:env(safe-area-inset-top);height:4px;width:100%;transform-origin:left;background:linear-gradient(90deg,#f7b267,#f25f5c,#8ab4f8)}
+#setup{background:linear-gradient(160deg,#1b1f4b,#5b2a5e,#b4524f);background-attachment:fixed}
+#clock,#wx,#news,#date{background:linear-gradient(135deg,#fff4,#ffffff0d 40%,#ffffff08 60%,#fff2);border:1px solid #fff5;border-radius:32px;-webkit-backdrop-filter:blur(10px) saturate(1.9) brightness(.9);backdrop-filter:blur(10px) saturate(1.9) brightness(.9);box-shadow:inset 1px 1px 1px #fffb,inset -1px -1px 1px #fff6,inset 0 0 18px #fff3,0 10px 30px #0006}
+#date{right:20px;bottom:calc(100px + env(safe-area-inset-bottom));padding:12px 22px;font-size:22px}
 </style>
 </head>
 <body>
@@ -65,7 +60,8 @@ label input{width:auto}
 const $ = id => document.getElementById(id);
 const API = 'https://photospicker.googleapis.com/v1/';
 let token, photos = [], i = 0, timer, busy = false, fx = 0;
-$('cid').value = '983922704788-ac566d2n9igrimr75e6qqkleql64bhg2.apps.googleusercontent.com';$('cid').hidden = true;
+$('cid').value = '983922704788-ac566d2n9igrimr75e6qqkleql64bhg2.apps.googleusercontent.com';
+$('cid').hidden = true;
 const say = t => $('msg').textContent = t;
 const auth = () => ({ Authorization: 'Bearer ' + token });
 
@@ -88,7 +84,8 @@ $('signin').onclick = () => {
       token = res.access_token;
       try {
         const s = await api('sessions', { method: 'POST', body: '{}' });
-        $('pick').href = s.pickerUri + '/autoclose';$('pick').hidden = false;
+        $('pick').href = s.pickerUri + '/autoclose';
+        $('pick').hidden = false;
         say('Tap "Choose photos", pick them, tap Done, then come back here.');
         wait(s.id);
       } catch (e) { say(e.message); }
@@ -141,7 +138,7 @@ function animate(img, ms) {
 }
 
 function zoom(img, ms) {
-  const w = $('frame').clientWidth, h =$('frame').clientHeight;
+  const w = $('frame').clientWidth, h = $('frame').clientHeight;
   const fit = Math.min(w / img.naturalWidth, h / img.naturalHeight);
   const fill = Math.max(w / img.naturalWidth, h / img.naturalHeight) / fit;
   if ($('z').checked) {
@@ -156,3 +153,91 @@ async function show() {
   clearTimeout(timer);
   try {
     const r = await fetch(photos[i].mediaFile.baseUrl + '=w2048-h2048', { headers: auth() });
+    if (!r.ok) throw new Error('Photo link expired or blocked (' + r.status + '). Reload and sign in again.');
+    const img = new Image();
+    img.alt = 'Selected photo';
+    img.src = URL.createObjectURL(await r.blob());
+    await img.decode();
+    const old = [...$('frame').children];
+    $('frame').append(img);
+    const ms = Math.max(3, +$('sec').value || 10) * 1000;
+    if ($('a').checked) animate(img, ms);
+    zoom(img, ms);
+    const taken = new Date(photos[i].createTime);
+    $('date').hidden = isNaN(taken);
+    if (!isNaN(taken)) $('date').textContent = '📷 ' + taken.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+    $('bg').style.backgroundImage = `url("${img.src}")`;
+    if ($('a').checked) $('bg').animate([{ opacity: 0.2 }, { opacity: 1 }], 1400);
+    $('bar').animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
+    setTimeout(() => old.forEach(o => { URL.revokeObjectURL(o.src); o.remove(); }), $('a').checked ? 1400 : 0);
+    i = (i + 1) % photos.length;
+    timer = setTimeout(show, ms);
+  } catch (e) {
+    $('frame').hidden = true;
+    document.querySelectorAll('.ov').forEach(e => e.hidden = true);
+    $('setup').hidden = false;
+    $('start').hidden = true;
+    $('signin').hidden = false;
+    say(e.message);
+  }
+  busy = false;
+}
+$('frame').onclick = show;
+function fullScreen() {
+  const el = document.documentElement;
+  const full = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!full) return say('This browser does not allow full screen.');
+  Promise.resolve(full.call(el)).catch(() => say('Full screen was blocked.'));
+}
+$('fs').onclick = fullScreen;
+const isFull = () => $('fs').hidden = !!(document.fullscreenElement || document.webkitFullscreenElement);
+document.addEventListener('fullscreenchange', isFull);
+document.addEventListener('webkitfullscreenchange', isFull);
+$('start').onclick = () => {
+  fullScreen();
+  $('setup').hidden = true;
+  $('frame').hidden = false;
+  $('bg').hidden = $('bar').hidden = false;
+  show();
+  extras();
+};
+
+let headlines = [], h = 0;
+function tick() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = document.createElement('small');
+  day.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  $('clock').append(day);
+}
+function weather() {
+  navigator.geolocation.getCurrentPosition(async p => {
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`);
+      const d = await r.json(), c = d.current.weather_code;
+      const sky = c === 0 ? 'Clear' : c <= 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
+      $('wx').textContent = `${c === 0 ? '☀️' : c <= 3 ? '⛅' : c <= 48 ? '🌫️' : c <= 67 || (c >= 80 && c <= 82) ? '🌧️' : c <= 86 ? '❄️' : '⛈️'} ${Math.round(d.current.temperature_2m)}° ${sky}\nHigh ${Math.round(d.daily.temperature_2m_max[0])}° Low ${Math.round(d.daily.temperature_2m_min[0])}°`;
+    } catch { $('wx').textContent = 'Weather unavailable'; }
+  }, () => $('wx').textContent = 'Allow location for weather');
+}
+async function news() {
+  try {
+    const r = await fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent('https://feeds.npr.org/1001/rss.xml'));
+    const d = await r.json();
+    headlines = d.items.map(x => new DOMParser().parseFromString(x.title, 'text/html').body.textContent);
+    rotate();
+  } catch { if (!headlines.length) $('news').textContent = 'News unavailable'; }
+}
+function rotate() {
+  if (!headlines.length) return;
+  $('news').textContent = 'NPR: ' + headlines[h++ % headlines.length];
+  $('news').animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], 700);
+}
+function extras() {
+  if ($('c').checked) { $('clock').hidden = false; tick(); setInterval(tick, 1000); }
+  if ($('w').checked) { $('wx').hidden = false; weather(); setInterval(weather, 1800000); }
+  if ($('n').checked) { $('news').hidden = false; news(); setInterval(news, 1800000); setInterval(rotate, 12000); }
+}
+</script>
+</body>
+</html>

@@ -10,23 +10,14 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-syste
 #setup{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px;text-align:center;background:linear-gradient(160deg,#1b1f4b,#5b2a5e,#b4524f);background-attachment:fixed}
 input,button,a.btn{font:inherit;padding:14px 20px;border-radius:16px;border:0}
 input{width:min(100%,520px);box-sizing:border-box}
-button,a.btn{
-  background:rgba(15,18,26,.55);
-  color:#fff;
-  text-decoration:none;
-  border:1px solid rgba(255,255,255,.24);
-  -webkit-backdrop-filter:blur(20px) saturate(1.5);
-  backdrop-filter:blur(20px) saturate(1.5);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 10px 24px rgba(0,0,0,.3);
-  cursor:pointer;
-}
+button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
 #frame{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
 #frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 [hidden]{display:none!important}
 .ov{position:fixed;pointer-events:none}
 #clock,#wx,#news,#date{
-  background:rgba(15,18,26,.42);
-  border:1px solid rgba(255,255,255,.22);
+  background:rgba(15,18,26,.48);
+  border:1px solid rgba(255,255,255,.24);
   border-radius:32px;
   -webkit-backdrop-filter:blur(24px) saturate(1.6);
   backdrop-filter:blur(24px) saturate(1.6);
@@ -41,7 +32,7 @@ button,a.btn{
 label{display:inline-flex;gap:6px;align-items:center}
 label input{width:auto}
 #sec{width:80px}
-#fs{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));z-index:5;border-radius:999px;padding:10px 16px;font-size:15px}
+#fs{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));z-index:5;opacity:.8}
 #bg{inset:-60px;background:center/cover;filter:blur(35px) brightness(.55) saturate(1.5)}
 #bar{left:0;top:env(safe-area-inset-top);height:4px;width:100%;transform-origin:left;background:linear-gradient(90deg,#f7b267,#f25f5c,#8ab4f8)}
 </style>
@@ -165,30 +156,3 @@ async function show() {
   clearTimeout(timer);
   try {
     const r = await fetch(photos[i].mediaFile.baseUrl + '=w2048-h2048', { headers: auth() });
-    if (!r.ok) throw new Error('Photo link expired or blocked (' + r.status + '). Reload and sign in again.');
-    const img = new Image();
-    img.alt = 'Selected photo';
-    img.src = URL.createObjectURL(await r.blob());
-    await img.decode();
-    const old = [...$('frame').children];$('frame').append(img);
-    const ms = Math.max(3, +$('sec').value || 10) * 1000;
-    if ($('a').checked) animate(img, ms);
-    zoom(img, ms);
-    const taken = new Date(photos[i].createTime);
-    $('date').hidden = isNaN(taken);
-    if (!isNaN(taken)) $('date').textContent = '📷 ' + taken.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
-    $('bg').style.backgroundImage = `url("${img.src}")`;
-    if ($('a').checked) $('bg').animate([{ opacity: 0.2 }, { opacity: 1 }], 1400);$('bar').animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
-    setTimeout(() => old.forEach(o => { URL.revokeObjectURL(o.src); o.remove(); }), $('a').checked ? 1400 : 0);
-    i = (i + 1) % photos.length;
-    timer = setTimeout(show, ms);
-  } catch (e) {
-    $('frame').hidden = true;
-    document.querySelectorAll('.ov').forEach(e => e.hidden = true);
-    $('setup').hidden = false;
-    $('start').hidden = true;
-    $('signin').hidden = false;
-    say(e.message);
-  }
-  busy = false;
-}

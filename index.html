@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>My photo frame</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-system,sans-serif}
+#setup{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px;text-align:center}
+input,button,a.btn{font:inherit;padding:14px 20px;border-radius:10px;border:0}
+input{width:min(100%,520px);box-sizing:border-box}
+button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
+#frame{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+[hidden]{display:none!important}
+.ov{position:fixed;text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
+#clock{left:24px;bottom:calc(90px + env(safe-area-inset-bottom));font-size:64px;font-weight:200}
+#clock small{display:block;font-size:20px}
+#wx{right:24px;top:calc(20px + env(safe-area-inset-top));font-size:32px;text-align:right;white-space:pre-line}
+#news{left:0;right:0;bottom:0;padding:16px 24px calc(16px + env(safe-area-inset-bottom));background:#000a;font-size:22px}
+label{display:inline-flex;gap:6px;align-items:center}
+label input{width:auto}
+#sec{width:80px}
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>My photo frame</h1>
+  <input id="cid" placeholder="Paste your Google OAuth client ID">
+  <div><label><input type="checkbox" id="c" checked> Clock</label>
+  <label><input type="checkbox" id="w" checked> Weather</label>
+  <label><input type="checkbox" id="n" checked> News</label></div>
+  <label>Seconds per photo <input type="number" id="sec" value="10" min="3"></label>
+  <button id="signin">Sign in to Google</button>
+  <a id="pick" class="btn" target="_blank" hidden>Choose photos</a>
+  <p id="msg" role="status">Tap the photo during the slideshow to skip ahead.</p>
+</div>
+<img id="frame" alt="Selected photo" hidden>
+<div id="clock" class="ov" hidden></div>
+<div id="wx" class="ov" hidden></div>
+<div id="news" class="ov" hidden></div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+const $ = id => document.getElementById(id);
+const API = 'https://photospicker.googleapis.com/v1/';
+let token, photos = [], i = 0, timer, url;
+try { $('cid').value = localStorage.getItem('cid') || ''; } catch {}
+const say = t => $('msg').textContent = t;
+const auth = () => ({ Authorization: 'Bearer ' + token });
+
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, { ...opts, headers: { ...auth(), 'Content-Type': 'application/json' } });
+  if (!r.ok) throw new Error('Google returned error ' + r.status);
+  return r.json();
+}
+
+$('signin').onclick = () => {
+  const id = $('cid').value.trim();
+  if (!id) return say('Paste your client ID first.');
+  if (!window.google) return say('Google sign-in has not loaded. Check your connection and try again.');
+  try { localStorage.setItem('cid', id); } catch {}
+  google.accounts.oauth2.initTokenClient({
+    client_id: id,
+    scope: 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',
+    callback: async res => {
+      if (!res.access_token) return say('Sign-in did not finish. Try again.');
+      token = res.access_token;
+      try {
+        const s = await api('sessions', { method: 'POST', body: '{}' });
+        $('pick').href = s.pickerUri + '/autoclose';
+        $('pick').hidden = false;
+        say('Tap "Choose photos", pick them, tap Done, then come back here.');
+        wait(s.id);
+      } catch (e) { say(e.message); }
+    }
+  }).requestAccessToken();
+};
+
+async function wait(sid) {
+  try {
+    const s = await api('sessions/' + sid);
+    if (!s.mediaItemsSet) return setTimeout(() => wait(sid), 4000);
+    let page = '';
+    photos = [];
+    do {
+      const d = await api(`mediaItems?sessionId=${sid}&pageSize=100&pageToken=${page}`);
+      photos.push(...(d.mediaItems || []).filter(m => m.type === 'PHOTO'));
+      page = d.nextPageToken || '';
+    } while (page);
+    if (!photos.length) return say('No photos were chosen (videos are skipped). Reload to try again.');
+    $('setup').hidden = true;
+    $('frame').hidden = false;
+    show();
+    extras();
+  } catch (e) { say(e.message); }
+}
+
+async function show() {
+  clearTimeout(timer);
+  try {
+    const r = await fetch(photos[i].mediaFile.baseUrl + '=w2048-h2048', { headers: auth() });
+    if (!r.ok) throw new Error('Photo link expired or blocked (' + r.status + '). Reload and sign in again.');
+    const blob = await r.blob();
+    URL.revokeObjectURL(url);
+    $('frame').src = url = URL.createObjectURL(blob);
+    i = (i + 1) % photos.length;
+    timer = setTimeout(show, Math.max(3, +$('sec').value || 10) * 1000);
+  } catch (e) {
+    $('frame').hidden = true;
+    document.querySelectorAll('.ov').forEach(e => e.hidden = true);
+    $('setup').hidden = false;
+    say(e.message);
+  }
+}
+$('frame').onclick = show;
+
+let headlines = [], h = 0;
+function tick() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = document.createElement('small');
+  day.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  $('clock').append(day);
+}
+function weather() {
+  navigator.geolocation.getCurrentPosition(async p => {
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`);
+      const d = await r.json(), c = d.current.weather_code;
+      const sky = c === 0 ? 'Clear' : c <= 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
+      $('wx').textContent = `${Math.round(d.current.temperature_2m)}° ${sky}\nHigh ${Math.round(d.daily.temperature_2m_max[0])}° Low ${Math.round(d.daily.temperature_2m_min[0])}°`;
+    } catch { $('wx').textContent = 'Weather unavailable'; }
+  }, () => $('wx').textContent = 'Allow location for weather');
+}
+async function news() {
+  try {
+    const r = await fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent('https://feeds.npr.org/1001/rss.xml'));
+    const d = await r.json();
+    headlines = d.items.map(x => new DOMParser().parseFromString(x.title, 'text/html').body.textContent);
+    rotate();
+  } catch { if (!headlines.length) $('news').textContent = 'News unavailable'; }
+}
+function rotate() {
+  if (headlines.length) $('news').textContent = 'NPR: ' + headlines[h++ % headlines.length];
+}
+function extras() {
+  if ($('c').checked) { $('clock').hidden = false; tick(); setInterval(tick, 1000); }
+  if ($('w').checked) { $('wx').hidden = false; weather(); setInterval(weather, 1800000); }
+  if ($('n').checked) { $('news').hidden = false; news(); setInterval(news, 1800000); setInterval(rotate, 12000); }
+}
+</script>
+</body>
+</html>

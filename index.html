@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:18px -apple-syste
 input,button,a.btn{font:inherit;padding:14px 20px;border-radius:10px;border:0}
 input{width:min(100%,520px);box-sizing:border-box}
 button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
-#frame{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;background:#000}
+#frame{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
 #frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 [hidden]{display:none!important}
 .ov{position:fixed;text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
@@ -22,9 +22,16 @@ button,a.btn{background:#8ab4f8;color:#000;text-decoration:none}
 label{display:inline-flex;gap:6px;align-items:center}
 label input{width:auto}
 #sec{width:80px}
+#fs{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));z-index:5;opacity:.8}
+#bg{inset:-60px;background:center/cover;filter:blur(35px) brightness(.55) saturate(1.5)}
+#clock,#wx,#news{background:#0006;border:1px solid #fff3;border-radius:24px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px 24px}
+#news{left:20px;right:20px;bottom:calc(16px + env(safe-area-inset-bottom));padding:16px 24px;text-align:center}
+#bar{left:0;top:env(safe-area-inset-top);height:4px;width:100%;transform-origin:left;background:linear-gradient(90deg,#f7b267,#f25f5c,#8ab4f8)}
+#setup{background:linear-gradient(160deg,#1b1f4b,#5b2a5e,#b4524f);background-attachment:fixed}
 </style>
 </head>
 <body>
+<button id="fs">Full screen</button>
 <div id="setup">
   <h1>My photo frame</h1>
   <input id="cid" placeholder="Paste your Google OAuth client ID">
@@ -39,7 +46,9 @@ label input{width:auto}
   <button id="start" hidden>Start slideshow</button>
   <p id="msg" role="status">Tap the photo during the slideshow to skip ahead.</p>
 </div>
+<div id="bg" class="ov" hidden></div>
 <div id="frame" hidden></div>
+<div id="bar" class="ov" hidden></div>
 <div id="clock" class="ov" hidden></div>
 <div id="wx" class="ov" hidden></div>
 <div id="news" class="ov" hidden></div>
@@ -107,12 +116,19 @@ const effects = [
   { opacity: 0, transform: 'translateY(100%)' },
   { opacity: 0, transform: 'scale(1.4)', filter: 'blur(20px)' },
   { opacity: 0, transform: 'rotate(-12deg) scale(0.7)' },
-  { opacity: 0, transform: 'perspective(1200px) rotateY(90deg)' }
+  { opacity: 0, transform: 'perspective(1200px) rotateY(90deg)' },
+  { clipPath: 'circle(0% at 50% 50%)' },
+  { clipPath: 'inset(0 50% 0 50%)' },
+  { clipPath: 'polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%)' }
 ];
 
 function animate(img, ms) {
   const n = fx++;
-  img.animate([effects[n % effects.length], { opacity: 1, transform: 'none', filter: 'none' }],
+  const from = effects[n % effects.length];
+  const to = { opacity: 1, transform: 'none', filter: 'none' };
+  if (from.clipPath) to.clipPath = from.clipPath.startsWith('circle') ? 'circle(100% at 50% 50%)'
+    : from.clipPath.startsWith('inset') ? 'inset(0 0% 0 0%)' : 'polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%)';
+  img.animate([from, to],
     { duration: 1400, easing: 'ease-in-out' });
   if (!$('z').checked) img.animate([{ translate: '0 0' }, { translate: ['0 0', '2% 1%', '-2% -1%'][n % 3] }],
     { duration: ms + 1400, fill: 'forwards' });
@@ -144,6 +160,9 @@ async function show() {
     const ms = Math.max(3, +$('sec').value || 10) * 1000;
     if ($('a').checked) animate(img, ms);
     zoom(img, ms);
+    $('bg').style.backgroundImage = `url("${img.src}")`;
+    if ($('a').checked) $('bg').animate([{ opacity: 0.2 }, { opacity: 1 }], 1400);
+    $('bar').animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
     setTimeout(() => old.forEach(o => { URL.revokeObjectURL(o.src); o.remove(); }), $('a').checked ? 1400 : 0);
     i = (i + 1) % photos.length;
     timer = setTimeout(show, ms);
@@ -158,12 +177,21 @@ async function show() {
   busy = false;
 }
 $('frame').onclick = show;
-$('start').onclick = () => {
+function fullScreen() {
   const el = document.documentElement;
   const full = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (full) Promise.resolve(full.call(el)).catch(() => {});
+  if (!full) return say('This browser does not allow full screen.');
+  Promise.resolve(full.call(el)).catch(() => say('Full screen was blocked.'));
+}
+$('fs').onclick = fullScreen;
+const isFull = () => $('fs').hidden = !!(document.fullscreenElement || document.webkitFullscreenElement);
+document.addEventListener('fullscreenchange', isFull);
+document.addEventListener('webkitfullscreenchange', isFull);
+$('start').onclick = () => {
+  fullScreen();
   $('setup').hidden = true;
   $('frame').hidden = false;
+  $('bg').hidden = $('bar').hidden = false;
   show();
   extras();
 };
@@ -182,7 +210,7 @@ function weather() {
       const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`);
       const d = await r.json(), c = d.current.weather_code;
       const sky = c === 0 ? 'Clear' : c <= 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
-      $('wx').textContent = `${Math.round(d.current.temperature_2m)}° ${sky}\nHigh ${Math.round(d.daily.temperature_2m_max[0])}° Low ${Math.round(d.daily.temperature_2m_min[0])}°`;
+      $('wx').textContent = `${c === 0 ? '☀️' : c <= 3 ? '⛅' : c <= 48 ? '🌫️' : c <= 67 || (c >= 80 && c <= 82) ? '🌧️' : c <= 86 ? '❄️' : '⛈️'} ${Math.round(d.current.temperature_2m)}° ${sky}\nHigh ${Math.round(d.daily.temperature_2m_max[0])}° Low ${Math.round(d.daily.temperature_2m_min[0])}°`;
     } catch { $('wx').textContent = 'Weather unavailable'; }
   }, () => $('wx').textContent = 'Allow location for weather');
 }
@@ -195,7 +223,9 @@ async function news() {
   } catch { if (!headlines.length) $('news').textContent = 'News unavailable'; }
 }
 function rotate() {
-  if (headlines.length) $('news').textContent = 'NPR: ' + headlines[h++ % headlines.length];
+  if (!headlines.length) return;
+  $('news').textContent = 'NPR: ' + headlines[h++ % headlines.length];
+  $('news').animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], 700);
 }
 function extras() {
   if ($('c').checked) { $('clock').hidden = false; tick(); setInterval(tick, 1000); }

@@ -24,12 +24,23 @@ label input{width:auto}
 #sec{width:80px}
 #fs{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));z-index:5;opacity:.8}
 #bg{inset:-60px;background:center/cover;filter:blur(35px) brightness(.55) saturate(1.5)}
-#clock,#wx,#news{background:#0006;border:1px solid #fff3;border-radius:24px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px 24px}
+#info,#news{background:#0006;border:1px solid #fff3;border-radius:24px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px 24px}
 #news{left:20px;right:20px;bottom:calc(16px + env(safe-area-inset-bottom));padding:16px 24px;text-align:center}
 #bar{left:0;top:env(safe-area-inset-top);height:4px;width:100%;transform-origin:left;background:linear-gradient(90deg,#f7b267,#f25f5c,#8ab4f8)}
 #setup{background:linear-gradient(160deg,#1b1f4b,#5b2a5e,#b4524f);background-attachment:fixed}
-#clock,#wx,#news,#date{background:linear-gradient(135deg,#fff4,#ffffff0d 40%,#ffffff08 60%,#fff2);border:1px solid #fff5;border-radius:32px;-webkit-backdrop-filter:blur(10px) saturate(1.9) brightness(.9);backdrop-filter:blur(10px) saturate(1.9) brightness(.9);box-shadow:inset 1px 1px 1px #fffb,inset -1px -1px 1px #fff6,inset 0 0 18px #fff3,0 10px 30px #0006}
+#info,#news,#date{background:linear-gradient(135deg,#fff4,#ffffff0d 40%,#ffffff08 60%,#fff2);border:1px solid #fff5;border-radius:32px;-webkit-backdrop-filter:blur(10px) saturate(1.9) brightness(.9);backdrop-filter:blur(10px) saturate(1.9) brightness(.9);box-shadow:inset 1px 1px 1px #fffb,inset -1px -1px 1px #fff6,inset 0 0 18px #fff3,0 10px 30px #0006}
 #date{right:20px;bottom:calc(100px + env(safe-area-inset-bottom));padding:12px 22px;font-size:22px}
+#info,#news,#date{background:radial-gradient(120% 90% at 15% 0%,#fff5,#fff0 45%),#ffffff0a;border:0;border-radius:40px;-webkit-backdrop-filter:blur(5px) saturate(2.2) brightness(1.05);backdrop-filter:blur(5px) saturate(2.2) brightness(1.05);box-shadow:inset 2px 2px 1px -1px #fffd,inset -2px -2px 1px -1px #fffa,inset 8px 8px 16px -8px #fff8,inset -8px -8px 16px -8px #fff5,inset 0 0 2px 1px #fff3,0 8px 32px #0005}
+#info::after,#news::after,#date::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,#fff0 35%,#fff4 50%,#fff0 65%) 200% 0/300% 100%;animation:shine 7s ease-in-out infinite}
+@keyframes shine{50%,100%{background-position:-100% 0}}
+#info{left:20px;bottom:calc(90px + env(safe-area-inset-bottom));padding:10px 20px;border-radius:28px}
+#clock,#wx{position:static;font-size:16px;text-align:left;white-space:pre-line;font-weight:400;padding:0;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#clock{font-size:34px;font-weight:300}#clock small{font-size:14px}
+#clock::after,#wx::after{content:none}
+#nest{position:fixed;right:20px;top:calc(20px + env(safe-area-inset-top));z-index:6;text-align:right}
+#nest button{border:1px solid #fff8;background:#0006;color:#fff;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#np{margin-top:8px;padding:16px;border-radius:28px;background:#000a;text-align:center}
+#np div{margin:8px 0}#np button.on{background:#8ab4f8;color:#000}
 </style>
 </head>
 <body>
@@ -43,6 +54,9 @@ label input{width:auto}
   <label><input type="checkbox" id="a" checked> Animations</label>
   <label><input type="checkbox" id="z" checked> Zoom to fill screen</label>
   <label>Seconds per photo <input type="number" id="sec" value="10" min="3"></label>
+  <input id="pid" placeholder="Nest Device Access project ID (optional)">
+  <a id="link" href="#" target="_blank">First time: link Nest</a>
+  <button id="nc">Connect thermostat</button>
   <button id="signin">Sign in to Google</button>
   <a id="pick" class="btn" target="_blank" hidden>Choose photos</a>
   <button id="start" hidden>Start slideshow</button>
@@ -51,8 +65,9 @@ label input{width:auto}
 <div id="bg" class="ov" hidden></div>
 <div id="frame" hidden></div>
 <div id="bar" class="ov" hidden></div>
-<div id="clock" class="ov" hidden></div>
-<div id="wx" class="ov" hidden></div>
+<div id="info" class="ov" hidden><div id="clock" hidden></div>
+<div id="wx" hidden></div></div>
+<div id="nest" hidden><button id="nb">🏠 --°</button><div id="np" hidden><div id="nt"></div><div id="nm"></div><p id="ns" role="status"></p></div></div>
 <div id="news" class="ov" hidden></div>
 <div id="date" class="ov" hidden></div>
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -177,6 +192,7 @@ async function show() {
     document.querySelectorAll('.ov').forEach(e => e.hidden = true);
     $('setup').hidden = false;
     $('start').hidden = true;
+    $('nest').hidden = true;
     $('signin').hidden = false;
     say(e.message);
   }
@@ -234,10 +250,118 @@ function rotate() {
   $('news').animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], 700);
 }
 function extras() {
+  $('info').hidden = !($('c').checked || $('w').checked);
+  $('nest').hidden = !nToken;
   if ($('c').checked) { $('clock').hidden = false; tick(); setInterval(tick, 1000); }
   if ($('w').checked) { $('wx').hidden = false; weather(); setInterval(weather, 1800000); }
   if ($('n').checked) { $('news').hidden = false; news(); setInterval(news, 1800000); setInterval(rotate, 12000); }
 }
+
+const SDM = 'https://smartdevicemanagement.googleapis.com/v1/';
+let nToken, dev, sendTimer;
+const F = c => Math.round(c * 9 / 5 + 32), C = f => (f - 32) * 5 / 9;
+$('pid').value = '41ccb061-db20-41ff-b4b2-9e9559fe2230';
+$('pid').hidden = true;
+const pid = () => $('pid').value.trim();
+const note = t => { $('ns').textContent = t; say(t); };
+
+$('link').onclick = e => {
+  if (!pid()) { e.preventDefault(); return say('Enter your project ID first.'); }
+  $('link').href = `https://nestservices.google.com/partnerconnections/${pid()}/auth?redirect_uri=https://www.google.com&access_type=offline&prompt=consent&client_id=${$('cid').value}&response_type=code&scope=https://www.googleapis.com/auth/sdm.service`;
+};
+
+function connectNest() {
+  if (!pid()) return say('Enter your project ID first.');
+  if (!window.google) return say('Google sign-in has not loaded. Try again.');
+  try { localStorage.setItem('pid', pid()); } catch {}
+  google.accounts.oauth2.initTokenClient({
+    client_id: $('cid').value,
+    scope: 'https://www.googleapis.com/auth/sdm.service',
+    callback: res => { if (res.access_token) { nToken = res.access_token; loadNest(); } }
+  }).requestAccessToken();
+}
+$('nc').onclick = connectNest;
+
+async function sdm(path, body) {
+  const r = await fetch(SDM + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + nToken, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body)
+  });
+  if (r.status === 401) { nToken = null; throw new Error('Sign-in expired. Tap the house to reconnect.'); }
+  if (!r.ok) throw new Error('Nest error ' + r.status);
+  return r.json();
+}
+
+async function loadNest() {
+  try {
+    const d = await sdm(`enterprises/${pid()}/devices`);
+    dev = (d.devices || []).find(x => x.type.endsWith('THERMOSTAT'));
+    if (!dev) return note('No thermostat found. Link Nest first.');
+    draw();
+    note('Thermostat connected.');
+  } catch (e) { note(e.message); }
+}
+
+const trait = n => dev.traits['sdm.devices.traits.' + n] || {};
+async function command(name, params) {
+  try {
+    await sdm(dev.name + ':executeCommand', { command: 'sdm.devices.commands.' + name, params });
+    $('ns').textContent = 'Saved';
+    setTimeout(loadNest, 2000);
+  } catch (e) { note(e.message); }
+}
+
+function button(parent, text, fn) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = fn;
+  parent.append(b);
+  return b;
+}
+
+function draw() {
+  $('nb').textContent = `🏠 ${F(trait('Temperature').ambientTemperatureCelsius)}°`;
+  const mode = trait('ThermostatMode').mode, eco = trait('ThermostatEco').mode === 'MANUAL_ECO';
+  const set = trait('ThermostatTemperatureSetpoint');
+  $('nt').textContent = '';
+  $('nm').textContent = '';
+  if (eco) $('nt').textContent = 'Eco is on. Change it in the Google Home app.';
+  else for (const [key, label] of [['heatCelsius', 'Heat'], ['coolCelsius', 'Cool']]) {
+    if (set[key] === undefined) continue;
+    const row = document.createElement('div');
+    const value = document.createElement('span');
+    const show = () => value.textContent = ` ${label} ${F(set[key])}° `;
+    const step = n => {
+      set[key] = C(Math.min(90, Math.max(50, F(set[key]) + n)));
+      show();
+      clearTimeout(sendTimer);
+      sendTimer = setTimeout(() => {
+        const both = mode === 'HEATCOOL';
+        const name = both ? 'SetRange' : mode === 'HEAT' ? 'SetHeat' : 'SetCool';
+        command('ThermostatTemperatureSetpoint.' + name,
+          both ? { heatCelsius: set.heatCelsius, coolCelsius: set.coolCelsius } : { [key]: set[key] });
+      }, 1500);
+    };
+    button(row, '−', () => step(-1));
+    row.append(value);
+    button(row, '+', () => step(1));
+    show();
+    $('nt').append(row);
+  }
+  for (const m of trait('ThermostatMode').availableModes || []) {
+    const b = button($('nm'), { HEAT: 'Heat', COOL: 'Cool', HEATCOOL: 'Auto', OFF: 'Off' }[m] || m,
+      () => command('ThermostatMode.SetMode', { mode: m }));
+    b.className = m === mode ? 'on' : '';
+  }
+}
+
+$('nb').onclick = () => {
+  if (!nToken) return connectNest();
+  $('np').hidden = !$('np').hidden;
+  if (!$('np').hidden) loadNest();
+};
+setInterval(() => { if (nToken && $('np').hidden) loadNest(); }, 300000);
 </script>
 </body>
 </html>
